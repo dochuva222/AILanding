@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Жидкий Свет • Liquid Light AI Mood Visualizer</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #05070a;
+      overflow: hidden;
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    /* холст во всю страницу */
+    #liquidCanvas {
+      display: block;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* интерфейс поверх canvas */
+    .interface {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2rem 1.5rem 3rem;
+      pointer-events: none; /* чтобы клики проходили к полю ввода */
+    }
+
+    /* панель управления — прозрачное стекло */
+    .control-panel {
+      pointer-events: auto;
+      background: rgba(10, 15, 25, 0.35);
+      backdrop-filter: blur(12px) saturate(180%);
+      -webkit-backdrop-filter: blur(12px) saturate(180%);
+      border: 1px solid rgba(220, 240, 255, 0.15);
+      border-radius: 64px;
+      padding: 0.75rem 1.2rem 0.75rem 2rem;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(120, 180, 255, 0.1) inset;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      max-width: 650px;
+      width: 100%;
+      margin-top: 1rem;
+      transition: box-shadow 0.3s ease;
+    }
+
+    .control-panel:focus-within {
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5), 0 0 0 2px rgba(160, 200, 255, 0.3) inset;
+      border-color: rgba(180, 220, 255, 0.3);
+    }
+
+    .prompt-label {
+      color: rgba(240, 248, 255, 0.9);
+      font-weight: 400;
+      letter-spacing: 0.3px;
+      font-size: 1.1rem;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.3);
+      white-space: nowrap;
+    }
+
+    .prompt-label i {
+      font-style: normal;
+      opacity: 0.7;
+      margin-right: 6px;
+    }
+
+    #wordInput {
+      background: transparent;
+      border: none;
+      padding: 0.9rem 0.2rem;
+      font-size: 1.3rem;
+      font-weight: 400;
+      color: #ffffff;
+      outline: none;
+      flex: 1;
+      min-width: 180px;
+      font-family: inherit;
+      letter-spacing: 0.5px;
+      text-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    }
+
+    #wordInput::placeholder {
+      color: rgba(210, 230, 255, 0.5);
+      font-weight: 300;
+      font-size: 1.1rem;
+    }
+
+    #applyBtn {
+      background: rgba(200, 220, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: white;
+      font-size: 1.3rem;
+      padding: 0.6rem 1.6rem;
+      border-radius: 48px;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      transition: all 0.2s ease;
+      font-weight: 400;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      letter-spacing: 0.5px;
+      background: rgba(60, 100, 170, 0.25);
+      border-color: rgba(140, 200, 255, 0.3);
+    }
+
+    #applyBtn:hover {
+      background: rgba(90, 140, 220, 0.4);
+      border-color: rgba(200, 230, 255, 0.6);
+      box-shadow: 0 0 15px rgba(100, 180, 255, 0.3);
+      transform: scale(1.02);
+    }
+
+    #applyBtn:active {
+      transform: scale(0.98);
+    }
+
+    /* нижняя строка с текущим промптом */
+    .mood-footer {
+      pointer-events: auto;
+      background: rgba(8, 15, 25, 0.3);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 0.6rem 2rem;
+      border-radius: 40px;
+      border: 1px solid rgba(220, 240, 255, 0.1);
+      margin-bottom: 0.5rem;
+      color: rgba(255, 255, 255, 0.85);
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      box-shadow: 0 10px 20px -5px rgba(0,0,0,0.3);
+    }
+
+    .current-mood {
+      display: flex;
+      align-items: baseline;
+      gap: 0.5rem;
+    }
+
+    .mood-label {
+      opacity: 0.7;
+      font-weight: 300;
+    }
+
+    #currentWordDisplay {
+      font-weight: 500;
+      font-size: 1.3rem;
+      background: linear-gradient(135deg, #e0eaff, #b4d0ff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: 0 0 10px rgba(100,180,255,0.5);
+      letter-spacing: 0.3px;
+    }
+
+    .hash-badge {
+      opacity: 0.5;
+      font-size: 0.8rem;
+      margin-left: 0.5rem;
+    }
+
+    /* тонкая подсказка */
+    .hint {
+      pointer-events: none;
+      position: absolute;
+      bottom: 20px;
+      right: 24px;
+      color: rgba(200, 220, 255, 0.25);
+      font-size: 0.8rem;
+      z-index: 3;
+    }
+
+    /* адаптив */
+    @media (max-width: 550px) {
+      .control-panel {
+        padding: 0.5rem 0.8rem 0.5rem 1.2rem;
+        border-radius: 48px;
+      }
+      .prompt-label {
+        font-size: 0.95rem;
+      }
+      #wordInput {
+        font-size: 1.1rem;
+        min-width: 120px;
+      }
+      #applyBtn {
+        font-size: 1.1rem;
+        padding: 0.5rem 1.2rem;
+      }
+      .mood-footer {
+        padding: 0.5rem 1.2rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="liquidCanvas"></canvas>
+
+  <div class="interface">
+    <!-- Верхняя панель ввода -->
+    <div class="control-panel">
+      <span class="prompt-label"><i>✨</i> Слово</span>
+      <input type="text" id="wordInput" placeholder="меланхолия" value="спокойствие" spellcheck="false" autocomplete="off">
+      <button id="applyBtn">↻ ощутить</button>
+    </div>
+
+    <!-- Нижняя информационная панель -->
+    <div class="mood-footer">
+      <div class="current-mood">
+        <span class="mood-label">жидкий свет:</span>
+        <span id="currentWordDisplay">спокойствие</span>
+      </div>
+      <div class="hash-badge" id="hashInfo">⚡︎ 0.00</div>
+    </div>
+  </div>
+
+  <div class="hint">Liquid Light • AI mood visualizer</div>
+
+  <script>
+    (function(){
+      "use strict";
+
+      // ----- холст и контекст -----
+      const canvas = document.getElementById('liquidCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false }); // фон рисуем сами
+      
+      // ----- элементы интерфейса -----
+      const wordInput = document.getElementById('wordInput');
+      const applyBtn = document.getElementById('applyBtn');
+      const currentWordDisplay = document.getElementById('currentWordDisplay');
+      const hashInfo = document.getElementById('hashInfo');
+
+      // ----- глобальные переменные анимации -----
+      let animationFrame = null;
+      let time = 0;
+      
+      // текущие параметры визуализации (определяются словом)
+      let waveParams = {
+        count: 5,            // кол-во волн (3-7)
+        baseFreq: 0.015,      // частота
+        ampFactor: 0.35,      // множитель амплитуды относительно высоты
+        hueShift: 210,        // базовый оттенок (0-360)
+        saturation: 0.7,
+        lightness: 0.6,
+        phaseSpread: 1.8,     // разброс фаз
+        energy: 0.5           // нормализованный "заряд" (0..1)
+      };
+
+      // ----- утилиты: хеш из строки (сумма charCode) и преобразование в параметры -----
+      function computeHash(str) {
+        if (!str) str = "свет";
+        let sum = 0;
+        for (let i = 0; i < str.length; i++) {
+          sum += str.charCodeAt(i);
+        }
+        return sum;
+      }
+
+      // Преобразуем слово в параметры волн — имитация "ИИ-настроения"
+      function updateParamsFromWord(word) {
+        const rawWord = word.trim();
+        const displayWord = rawWord === '' ? 'свет' : rawWord;
+        currentWordDisplay.textContent = displayWord;
+        
+        const hash = computeHash(displayWord);
+        // нормализованное значение 0..1 на основе хеша
+        const norm = (hash % 1000) / 1000; 
+        
+        // дополнительная эвристика: ключевые слова могут смещать «энергию»
+        let energy = norm;
+        const lowerWord = displayWord.toLowerCase();
+        
+        // простые эвристики для демо (усиливают связь слово->визуал)
+        if (lowerWord.includes('спокойств') || lowerWord.includes('тишин') || lowerWord.includes('мир') || lowerWord.includes('меланхол') || lowerWord.includes('нежн')) {
+          energy = Math.min(energy * 0.5, 0.3);
+        } else if (lowerWord.includes('хаос') || lowerWord.includes('энерг') || lowerWord.includes('взрыв') || lowerWord.includes('ярост') || lowerWord.includes('буря')) {
+          energy = Math.max(energy * 1.5, 0.75);
+        } else if (lowerWord.includes('радост') || lowerWord.includes('счастье') || lowerWord.includes('солнце')) {
+          energy = 0.55 + norm * 0.35;
+        } else if (lowerWord.includes('тоск') || lowerWord.includes('груст')) {
+          energy = 0.2 + norm * 0.25;
+        }
+        // ограничиваем 0..1
+        energy = Math.min(1.0, Math.max(0.0, energy));
+        
+        // количество волн: 3..7
+        const count = Math.floor(3 + energy * 5); // 3..8 почти, ограничим
+        const waveCount = Math.min(7, Math.max(3, count));
+        
+        // частота: низкая энергия -> плавные длинные волны; высокая -> частые
+        const baseFreq = 0.008 + energy * 0.032; // 0.008 .. 0.04
+        
+        // амплитуда: от 20% до 55% высоты
+        const ampFactor = 0.22 + energy * 0.4;
+        
+        // цветовая палитра: от сине-фиолетовых (спокойствие) до красно-жёлтых (хаос)
+        // hue: 240 (синий) -> 0 (красный) через energy
+        const hueShift = 240 - energy * 240; // 240 .. 0
+        
+        // насыщенность и светлота немного варьируются
+        const saturation = 0.65 + energy * 0.25;
+        const lightness = 0.55 + energy * 0.15;
+        
+        // разброс фаз между волнами (хаос — больше разброс)
+        const phaseSpread = 0.8 + energy * 2.5;
+        
+        // обновляем глобальный объект
+        waveParams = {
+          count: waveCount,
+          baseFreq,
+          ampFactor,
+          hueShift,
+          saturation,
+          lightness,
+          phaseSpread,
+          energy
+        };
+        
+        // отображаем хеш-информацию (для атмосферы)
+        const hashPercent = Math.round(energy * 100);
+        hashInfo.textContent = `⚡︎ ${hashPercent}% · волн ${waveCount}`;
+      }
+
+      // ----- инициализация и ресайз -----
+      function resizeCanvas() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        canvas.width = w;
+        canvas.height = h;
+        // не сбрасываем время, просто перерисуем в следующем кадре
+      }
+
+      // ----- рисование одного кадра (органические волны с blending) -----
+      function drawFrame() {
+        const w = canvas.width;
+        const h = canvas.height;
+        if (w === 0 || h === 0) return;
+        
+        // очищаем глубоким тёмным фоном (жидкая тьма)
+        ctx.fillStyle = '#03060a';
+        ctx.fillRect(0, 0, w, h);
+        
+        // параметры из текущего состояния
+        const p = waveParams;
+        const waveCount = p.count;
+        const baseFreq = p.baseFreq;
+        const amp = h * p.ampFactor;
+        const hueBase = p.hueShift;
+        const sat = p.saturation;
+        const light = p.lightness;
+        const phaseSpread = p.phaseSpread;
+        
+        // используем blending для эффекта наложения (screen / overlay)
+        // screen даёт яркое свечение; overlay добавим через комбинацию? 
+        // применим screen для основной магии, а также добавим один слой с 'overlay' для глубины
+        ctx.globalCompositeOperation = 'screen';
+        
+        // небольшая вариация времени (плавное течение)
+        const t = time * 0.6;
+        
+        // рисуем каждую волну как толстую синусоиду с прозрачностью
+        for (let i = 0; i < waveCount; i++) {
+          // индивидуальные параметры для волны
+          const freq = baseFreq * (0.7 + 0.6 * Math.sin(i * 1.3)); // немного разброса частот
+          const phaseOffset = i * phaseSpread + t * (0.8 + i * 0.2);
+          
+          // амплитуда тоже чуть варьируется
+          const waveAmp = amp * (0.8 + 0.4 * Math.sin(i * 2.1));
+          
+          // цвет: оттенок смещается в зависимости от номера волны и энергии
+          let hue = (hueBase + i * 12 + time * 2) % 360;
+          // для красочности добавим вторичное смещение
+          if (p.energy > 0.6) {
+            hue = (hue + 15 * Math.sin(time * 0.3 + i)) % 360;
+          }
+          
+          // насыщенность и светлота с небольшим разнообразием
+          const s = Math.min(1.0, sat * (0.8 + 0.3 * Math.sin(i * 1.7 + time)));
+          const l = Math.min(0.85, light * (0.9 + 0.2 * Math.cos(i * 0.9)));
+          
+          // прозрачность — зависит от номера волны, чтобы создавать глубину
+          const alpha = 0.28 + 0.22 * Math.sin(i * 1.2) + 0.1 * Math.sin(time * 0.5);
+          
+          ctx.beginPath();
+          
+          // шаг по x: адаптивный, чтобы линии были плавными
+          const step = Math.max(2, Math.floor(w / 280));
+          
+          // начинаем путь с левого края
+          let first = true;
+          for (let x = 0; x <= w; x += step) {
+            // нормированная координата x (0..1)
+            const nx = x / w;
+            // синусоида: используем комбинацию частот для органичности
+            const y = h/2 
+                      + waveAmp * Math.sin(nx * freq * w * 0.8 + phaseOffset) 
+                      + (waveAmp * 0.35) * Math.sin(nx * freq * w * 1.7 + phaseOffset * 1.3 + 1.2)
+                      + (waveAmp * 0.15) * Math.sin(nx * freq * w * 3.3 + time * 1.8);
+            
+            if (first) {
+              ctx.moveTo(x, y);
+              first = false;
+            } else {
+              ctx.lineTo(x, y);
+            }
+          }
+          
+          // стиль линии: толстая, полупрозрачная, с эффектом свечения
+          ctx.lineWidth = h * 0.035 + 4 * Math.sin(i + time*0.5);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          
+          ctx.strokeStyle = `hsla(${hue}, ${s * 100}%, ${l * 100}%, ${alpha})`;
+          ctx.stroke();
+        }
+        
+        // Второй проход с 'overlay' для глубины и контраста (добавляем несколько волн поверх)
+        ctx.globalCompositeOperation = 'overlay';
+        for (let i = 0; i < Math.min(3, waveCount); i++) {
+          const freq = baseFreq * 1.4;
+          const phaseOffset = i * 2.1 + t * 1.2;
+          const waveAmp = amp * 0.55;
+          
+          let hue = (hueBase + 40 + i * 25 + time * 3) % 360;
+          const s = sat * 0.9;
+          const l = light * 0.8;
+          
+          ctx.beginPath();
+          const step = Math.max(3, Math.floor(w / 200));
+          let first = true;
+          for (let x = 0; x <= w; x += step) {
+            const nx = x / w;
+            const y = h/2 + waveAmp * Math.sin(nx * freq * w * 0.6 + phaseOffset) 
+                          + (waveAmp*0.3) * Math.cos(nx * freq * w * 1.1 + time * 0.9);
+            if (first) { ctx.moveTo(x, y); first = false; }
+            else { ctx.lineTo(x, y); }
+          }
+          ctx.lineWidth = h * 0.02 + 2;
+          ctx.strokeStyle = `hsla(${hue}, ${s * 100}%, ${l * 100}%, 0.25)`;
+          ctx.stroke();
+        }
+        
+        // Восстанавливаем композит по умолчанию (на всякий случай)
+        ctx.globalCompositeOperation = 'source-over';
+        
+        // Добавляем лёгкую виньетку для фокуса
+        const gradient = ctx.createRadialGradient(w/2, h/2, h*0.2, w/2, h/2, h*0.8);
+        gradient.addColorStop(0, 'rgba(0,0,0,0)');
+        gradient.addColorStop(1, 'rgba(2,5,12,0.35)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // ----- цикл анимации -----
+      function animate() {
+        time += 0.015; // плавное течение
+        drawFrame();
+        animationFrame = requestAnimationFrame(animate);
+      }
+
+      // ----- обработчик ввода: обновить параметры и перерисовать -----
+      function applyWord() {
+        const word = wordInput.value.trim();
+        if (word === '') {
+          wordInput.value = 'свет';
+        }
+        updateParamsFromWord(wordInput.value.trim() || 'свет');
+        // сбрасывать time не нужно, просто продолжаем
+      }
+
+      // ----- старт -----
+      function init() {
+        resizeCanvas();
+        // начальное слово
+        updateParamsFromWord('спокойствие');
+        
+        // слушатели
+        window.addEventListener('resize', () => {
+          resizeCanvas();
+          // немедленная перерисовка вне анимации (но анимация и так идёт)
+        });
+        
+        applyBtn.addEventListener('click', applyWord);
+        
+        wordInput.addEventListener('keypress', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            applyWord();
+          }
+        });
+        
+        // запускаем анимацию
+        if (animationFrame) cancelAnimationFrame(animationFrame);
+        animate();
+      }
+
+      init();
+
+      // дополнительно: если окно теряет фокус, анимация продолжается, это нормально.
+      // при желании можно добавить паузу, но не обязательно.
+
+      // если ввод пустой при потере фокуса — не страшно
+    })();
+  </script>
+</body>
+</html>
